@@ -1,0 +1,39 @@
+# "Local" app: classic PUSH to the hub cluster itself. Child of the root app (labs/05-apps.md).
+# - no argocd-agent label           -> invisible to the principal
+# - destination in-cluster (sno1)   -> managed by the hub controller, like the root app
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: argodemo-local
+  namespace: argocd
+  # deleting the app (or pruning it from the root app) also deletes its workloads
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    # argodemo from this repo (workloads/argodemo). Overlay = page color: blue (steelblue) or green (seagreen).
+    # Fork: change repoURL like GIT_REPO in env.sh.
+    repoURL: https://github.com/mmayeras/argo-agent-mode.git
+    targetRevision: main
+    path: workloads/argodemo/overlays/blue
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argodemo-local
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+    # The hub Argo CD (OpenShift GitOps) can only write workloads in namespaces labeled managed-by=argocd:
+    # the operator then creates an admin Role for it there. First sync may be forbidden until then: retry.
+    managedNamespaceMetadata:
+      labels:
+        argocd.argoproj.io/managed-by: argocd
+    retry:
+      limit: 5
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 2m

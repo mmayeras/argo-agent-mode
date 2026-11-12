@@ -9,6 +9,8 @@ push) and creates everything under [`gitops/`](../gitops/) from Git:
 ```
 gitops/
 ├── appproject-agent-apps.yaml     AppProject for agent apps (sync wave -1)
+├── hub/
+│   └── argodemo-local.yaml       push, to the hub cluster itself (in-cluster)
 ├── sno2/
 │   ├── argodemo-legacy.yaml      push
 │   ├── argodemo-agent.yaml       pull
@@ -25,7 +27,7 @@ workloads/argodemo/
 ├── base/                 Deployment (non-root, 8080), Service, edge Route (insecureEdgeTerminationPolicy: Allow),
 │                         ConfigMap argodemo (COLOR, MESSAGE) from a configMapGenerator
 └── overlays/
-    ├── blue/             COLOR=steelblue   <- push apps (legacy, migrate)
+    ├── blue/             COLOR=steelblue   <- push apps (local, legacy, migrate)
     └── green/            COLOR=seagreen    <- agent apps
 ```
 
@@ -43,6 +45,7 @@ Two things decide who deploys a child app:
 | Application | Label | Destination | Managed by |
 |---|---|---|---|
 | `root` | - | in-cluster (hub) | hub (push) |
+| `argodemo-local` | - | in-cluster (hub) | hub (push) |
 | `argodemo-legacy-<spoke>` | - | `<spoke>-direct` | hub (push) |
 | `argodemo-agent-<spoke>` | `argocd-agent=true` | `<spoke>-agent` | agent (pull) |
 | `argodemo-migrate-<spoke>` | - (until module 07) | `<spoke>-direct` | hub (push), then migrated |
@@ -58,8 +61,8 @@ Two settings in every child app:
 - `finalizers: [resources-finalizer.argocd.argoproj.io]`: deleting the app (or removing its file from Git, the
   root app prunes it) also deletes its workloads. Without it they are left orphaned. For agent apps, the agent
   deletes the spoke copy and its workloads, then the principal removes the hub finalizer.
-- Agent apps (and the migrate app, for after module 07) set the label `argocd.argoproj.io/managed-by: argocd` on
-  their namespace with `managedNamespaceMetadata`. The spoke Argo CD can only deploy in namespaces with that label
+- Agent apps, the local app (and the migrate app, for after module 07) set the label `argocd.argoproj.io/managed-by: argocd` on
+  their namespace with `managedNamespaceMetadata`. An OpenShift GitOps Argo CD (hub or spoke) can only deploy in namespaces with that label
   ([module 01](01-operator.md)). The first sync can be `forbidden` for a few seconds, until the operator creates
   the Role: `retry` covers it.
 
@@ -76,12 +79,12 @@ oc --context $HUB -n argocd get applications.argoproj.io root -w
 # root   Synced   Healthy   (Ctrl+C)
 ```
 
-It created the AppProject and the 6 children:
+It created the AppProject and the 7 children:
 
 ```bash
 oc --context $HUB -n argocd get appproject agent-apps
 oc --context $HUB -n argocd get applications.argoproj.io
-# root + 6 argodemo-* apps
+# root + 7 argodemo-* apps
 ```
 
 The principal sends the labeled AppProject to every agent:
@@ -95,7 +98,7 @@ Give the children 1 to 2 minutes.
 
 ## 2. Who manages what
 
-On the hub, all 7:
+On the hub, all 8:
 
 ```bash
 oc --context $HUB -n argocd get applications.argoproj.io \
@@ -104,6 +107,7 @@ oc --context $HUB -n argocd get applications.argoproj.io \
 # argodemo-legacy-sno2    sno2-direct   <none>   Synced   Healthy
 # argodemo-migrate-sno2   sno2-direct   <none>   Synced   Healthy
 # ... same for sno3
+# argodemo-local          <none>        <none>   Synced   Healthy
 # root                     <none>        <none>   Synced   Healthy
 ```
 
@@ -128,6 +132,8 @@ for s in sno2 sno3; do
   done
 done
 # sno2   argodemo-legacy   1/1 ready   ... (6 lines)
+oc --context $HUB -n argodemo-local get deploy argodemo -o jsonpath='{.status.readyReplicas}/{.spec.replicas} ready{"\n"}'
+# 1/1 ready
 ```
 
 Each app has its own Route (edge TLS, plain http allowed too). Push apps show a blue page, agent apps a green one:
@@ -138,6 +144,7 @@ for s in sno2 sno3; do
     oc --context $s -n $n get route argodemo -o jsonpath='https://{.spec.host}{"\n"}'
   done
 done
+oc --context $HUB -n argodemo-local get route argodemo -o jsonpath='https://{.spec.host}{"\n"}'
 ```
 
 The hub controller must not work on the agent apps (safeguard 1):
@@ -151,7 +158,7 @@ oc --context $HUB -n argocd logs statefulset/argocd-application-controller --sin
 # > 0 (push apps are reconciled by the hub)
 ```
 
-In the UI, open `root`: its tree shows the 6 child Applications. Open `argodemo-agent-sno2`: its resource
+In the UI, open `root`: its tree shows the 7 child Applications. Open `argodemo-agent-sno2`: its resource
 tree is served by the principal redis-proxy and resource proxy, from the agent.
 
 ## 3. Color trick: change an agent app from Git
@@ -175,9 +182,10 @@ The hub controller never touched it. Put it back to `overlays/green` the same wa
 
 ## Checkpoint
 
-- [ ] `root` `Synced` / `Healthy`, 6 children created from Git
-- [ ] 6 children `Synced` / `Healthy` on the hub
+- [ ] `root` `Synced` / `Healthy`, 7 children created from Git
+- [ ] 7 children `Synced` / `Healthy` on the hub
 - [ ] Each spoke shows only its `argodemo-agent-<spoke>`, with a `source-uid`
 - [ ] 3 `argodemo` deployments ready on each spoke, pages blue / green / blue
+- [ ] `argodemo` ready in `argodemo-local` on the hub, page blue
 - [ ] No `argodemo-agent-` lines in the hub controller logs
 - [ ] `argodemo-agent` namespace on each spoke labeled `argocd.argoproj.io/managed-by=argocd`

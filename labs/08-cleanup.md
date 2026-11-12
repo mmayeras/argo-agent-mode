@@ -17,6 +17,7 @@ The AppProject last: a child app cannot finish its cleanup without its project.
 oc --context $HUB -n argocd delete applications.argoproj.io root
 oc --context $HUB -n argocd delete applications.argoproj.io --all
 oc --context $HUB -n argocd delete appproject agent-apps
+oc --context $HUB delete namespace argodemo-local --ignore-not-found
 oc --context $HUB -n argocd delete argocd argocd
 oc --context $HUB delete namespace argocd
 # PKI, cluster secrets and the agent registrations go with the namespace
@@ -53,5 +54,5 @@ for c in sno1 sno2 sno3; do oc --context $c get crd -o name | grep argoproj.io; 
 ## Checkpoint
 
 - [ ] No `argocd` namespace on sno1, sno2, sno3
-- [ ] No `argodemo-*` namespaces on the spokes
+- [ ] No `argodemo-*` namespaces on sno1, sno2, sno3
 - [ ] No `argocd-manager` in `kube-system` on the spokes
