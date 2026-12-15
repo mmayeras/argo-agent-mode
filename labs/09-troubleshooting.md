@@ -120,6 +120,19 @@ oc --context $SPOKE -n <namespace> delete replicaset,pod --all
 - Token secret deleted in `kube-system`, or certificate error: recreate `cluster-<spoke>-direct`
   ([module 04](04-spoke-push.md)), with `"insecure": true` if the API has a custom certificate.
 
+## UI: `error listing resource events: (get events)`, empty Logs tab (agent apps)
+
+The hub reads events and logs of agent apps through the resource proxy, as the agent service account on the spoke.
+The agent log shows the missing permission:
+
+```bash
+oc --context $SPOKE -n argocd logs deploy/argocd-agent-agent | grep forbidden | tail -n 3
+# ... events is forbidden: User "system:serviceaccount:argocd:argocd-agent-agent" cannot list resource "events" ...
+```
+
+Fix: [module 03](03-spoke-agent.md) step 6 (`view` binding). Same cause for a `403` on a Rollout action: module 11
+step 2.
+
 ## UI: back to the login page after a successful OpenShift login
 
 argocd-server checks the session token against the Dex issuer, its own Route URL. If it does not trust the

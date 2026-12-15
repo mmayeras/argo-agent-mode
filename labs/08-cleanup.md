@@ -33,6 +33,7 @@ for s in sno2 sno3; do
   oc --context $s -n argocd delete argocd argocd
   oc --context $s delete namespace argodemo-legacy argodemo-agent argodemo-migrate --ignore-not-found
   oc --context $s delete -f manifests/spoke/argocd-manager.yaml
+  oc --context $s delete -f manifests/spoke/agent-view.yaml --ignore-not-found
   oc --context $s delete namespace argocd
 done
 ```

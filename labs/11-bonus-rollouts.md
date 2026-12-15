@@ -39,16 +39,16 @@ oc --context $SPOKE -n openshift-gitops-operator rollout status deploy/openshift
 Without it, the `RolloutManager` stays in `Failure`: *"there may not exist any namespace-scoped
 RolloutManagers"*, and the Rollout gets no pods.
 
-## 2. Let the hub see Rollouts (agent RBAC)
+## 2. Let the hub act on Rollouts (agent RBAC)
 
-The hub reads the live resources of an agent app through the principal resource proxy, **as the agent service
-account** on the spoke (`argocd-agent-agent`). Its ClusterRole, managed by the operator, covers core and `apps`
-kinds only. Without more RBAC the hub shows no live Rollout and every Rollout action fails with `403`; the agent
-logs `cannot get resource "rollouts"`.
+The hub reads and changes the live resources of an agent app through the principal resource proxy, **as the agent
+service account** on the spoke (`argocd-agent-agent`). Reading Rollouts comes with the `view` binding of
+[module 03](03-spoke-agent.md) step 6 (without it: no live Rollout in the UI, `cannot get resource "rollouts"` in
+the agent log). Rollout actions (Resume, Abort, Promote-Full) **patch** the Rollout: without more RBAC they fail
+with `403`.
 
-[`manifests/bonus/rollouts-agent-rbac.yaml`](../manifests/bonus/rollouts-agent-rbac.yaml) adds `get` and `patch`
-on Rollouts (`patch` is what Resume / Promote do) and `get` on Routes, in a separate ClusterRole: the operator
-would revert a change to its own.
+[`manifests/bonus/rollouts-agent-rbac.yaml`](../manifests/bonus/rollouts-agent-rbac.yaml) adds `patch` on
+Rollouts, in a separate ClusterRole: the operator would revert a change to its own.
 
 ```bash
 oc --context $SPOKE apply -f manifests/bonus/rollouts-agent-rbac.yaml

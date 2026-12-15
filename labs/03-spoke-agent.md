@@ -118,11 +118,30 @@ argocd-agentctl agent list --principal-context $HUB --principal-namespace argocd
 # sno2-agent   ...
 ```
 
+## 6. Read access for the hub UI
+
+The hub UI shows the live state of agent apps (resource tree, **events**, **pod logs**, manifests) through the
+principal resource proxy, **as the agent service account** on the spoke (`argocd-agent-agent`). Its ClusterRole,
+managed by the operator, only has `get` on a few core and `apps` kinds. Without more, the UI shows
+`Unable to load data: error listing resource events: (get events)`, an empty Logs tab, and no live Routes.
+
+[`manifests/spoke/agent-view.yaml`](../manifests/spoke/agent-view.yaml) binds the built-in read-only ClusterRole
+`view` (no secrets) to it. A separate binding: the operator would revert a change to its own ClusterRole.
+
+```bash
+oc --context $SPOKE apply -f manifests/spoke/agent-view.yaml
+AGENT_SA=system:serviceaccount:argocd:argocd-agent-agent
+oc --context $SPOKE auth can-i list events -n default --as $AGENT_SA                  # yes
+oc --context $SPOKE auth can-i get pods --subresource=log -n default --as $AGENT_SA   # yes
+oc --context $SPOKE auth can-i get secrets -n default --as $AGENT_SA                 # no (the agent reads secrets only in argocd)
+```
+
 ## Checkpoint
 
 - [ ] `cluster-$SPOKE-agent` exists on the hub, annotation `skip-reconcile=true`
 - [ ] `argocd-agent-client-tls` on the spoke, CN = `$SPOKE-agent`
 - [ ] Spoke `ArgoCD` `Available`, no argocd-server pod
 - [ ] Principal log: agent `$SPOKE-agent` connected
+- [ ] Agent service account can list events and read pod logs, not secrets
 
 Done for sno2? `export SPOKE=sno3` and run this module again.

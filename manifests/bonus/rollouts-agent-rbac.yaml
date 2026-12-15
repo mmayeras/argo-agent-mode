@@ -1,7 +1,6 @@
-# Spoke: lets the hub see and act on Argo Rollouts of agent apps (labs/11-bonus-rollouts.md).
-# The hub reads live resources of agent apps through the principal resource proxy, AS THE AGENT service account.
-# The operator-managed ClusterRole argocd-argocd-agent-agent only covers core/apps kinds: without this, the hub
-# shows no live Rollout and its actions (resume, promote-full, abort...) fail with 403.
+# Spoke: lets the hub run Argo Rollouts actions (resume, abort, promote-full...) on agent apps
+# (labs/11-bonus-rollouts.md). Actions run through the principal resource proxy, AS THE AGENT service account.
+# Reading Rollouts comes from "view" (manifests/spoke/agent-view.yaml, module 03); actions need patch.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
@@ -10,9 +9,6 @@ rules:
   - apiGroups: ["argoproj.io"]
     resources: ["rollouts", "rollouts/status"]
     verbs: ["get", "patch"]
-  - apiGroups: ["route.openshift.io"]
-    resources: ["routes"]
-    verbs: ["get"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
