@@ -1,11 +1,12 @@
-# Agent (pull) app: argodemo as a blue-green Argo Rollout on sno2 (labs/11-bonus-rollouts.md).
-# Created by hand, not by the root app: you change its overlay with "oc patch" on the hub.
-# ${GIT_REPO} and ${GIT_BRANCH} from env.sh.
+# Agent (pull) app: argodemo as a blue-green Argo Rollout (labs/11-bonus-rollouts.md). Child of the root-bonus app.
+# Change the overlay in Git (blue <-> green): the new version starts behind the preview Route and waits for a
+# promote (Resume on the Rollout, hub UI). Needs the spoke prerequisites of module 11 (steps 1-2).
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
   name: argodemo-rollout-sno2
   namespace: argocd
+  # deleting the app (or pruning it from the root-bonus app) also deletes its workloads, Rollouts controller included
   finalizers:
     - resources-finalizer.argocd.argoproj.io
   labels:
@@ -13,8 +14,9 @@ metadata:
 spec:
   project: agent-apps
   source:
-    repoURL: ${GIT_REPO}
-    targetRevision: ${GIT_BRANCH}
+    # Fork: change repoURL like GIT_REPO in env.sh.
+    repoURL: https://github.com/mmayeras/argo-agent-mode.git
+    targetRevision: main
     path: workloads/argodemo-rollout/overlays/blue
   destination:
     name: sno2-agent
