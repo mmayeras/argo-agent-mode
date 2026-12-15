@@ -28,7 +28,8 @@ workloads/argodemo/
 │                         ConfigMap argodemo (COLOR, MESSAGE) from a configMapGenerator
 └── overlays/
     ├── blue/             COLOR=steelblue   <- push apps (local, legacy, migrate)
-    └── green/            COLOR=seagreen    <- agent apps
+    ├── green/            COLOR=seagreen    <- agent apps
+    └── red/              COLOR=crimson     <- spare, for your own changes
 ```
 
 The files have no namespace: each app's `destination.namespace` sets it. The ConfigMap name carries a content hash,

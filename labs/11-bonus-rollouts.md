@@ -59,7 +59,7 @@ oc --context $SPOKE auth can-i patch rollouts.argoproj.io -n argodemo-rollout \
 
 ## 3. The workload
 
-[`workloads/argodemo-rollout/`](../workloads/argodemo-rollout/): same app, same overlays (`blue`, `green`), but
+[`workloads/argodemo-rollout/`](../workloads/argodemo-rollout/): same app, same overlays (`blue`, `green`, `red`), but
 
 | File | What |
 |---|---|
