@@ -1,6 +1,6 @@
 # 00 - Prerequisites
 
-*Acronyms: SNO = Single Node OpenShift, API = Application Programming Interface.*
+*Acronyms: SNO = Single Node OpenShift, API = Application Programming Interface, MCP = Model Context Protocol.*
 
 ## 1. Tools
 
@@ -99,6 +99,45 @@ A `podman pull` from your laptop is not a valid check: it uses your own quay.io 
 Your own build: follow [`app/README.md`](../app/README.md) and change the image in
 `workloads/argodemo/base/kustomization.yaml`.
 
+## 7. Optional: OpenShift MCP server, read-write
+
+The [OpenShift MCP server](https://github.com/openshift/openshift-mcp-server) (Model Context Protocol) lets an AI
+assistant (Claude Code, Cursor, ...) read and change the three clusters with your `oc` contexts. Skip this section
+if you run the lab by hand.
+
+Runtime settings go in a TOML file, not on the command line. Read-write means `read_only = false` and
+`disable_destructive = false` (the defaults, written down here so nobody has to guess):
+
+```bash
+mkdir -p ~/.config
+cat > ~/.config/openshift-mcp-server.toml <<EOT
+kubeconfig          = "${KUBECONFIG:-$HOME/.kube/config}"
+read_only           = false   # create, update, patch allowed
+disable_destructive = false   # delete allowed
+toolsets            = ["core", "config", "helm"]
+EOT
+cat ~/.config/openshift-mcp-server.toml
+```
+
+Register it in Claude Code (user scope), with the npm package `kubernetes-mcp-server` (the upstream project the OpenShift server is forked from, same configuration):
+
+```bash
+claude mcp add-json openshift "{\"command\":\"npx\",\"args\":[\"-y\",\"kubernetes-mcp-server@latest\",\"--config\",\"$HOME/.config/openshift-mcp-server.toml\"]}" -s user
+claude mcp list | grep openshift
+# openshift: npx -y kubernetes-mcp-server@latest --config ... - ✔ Connected
+```
+
+Without Node.js: `uvx kubernetes-mcp-server@latest --config ...`, or a binary from the
+[releases](https://github.com/containers/kubernetes-mcp-server/releases/latest). Other clients take the same
+`command` and `args` in their MCP settings.
+
+Check from the assistant: ask it to "list the kubeconfig contexts". It should answer `sno1`, `sno2`, `sno3`. With
+several contexts, each tool takes a `context` argument: name the cluster in your requests ("on sno2, ...").
+
+The server acts with your kubeconfig identity, here **cluster-admin**: read-write means the assistant can create,
+change and delete anything on the three clusters. `read_only` is a guardrail, not access control: RBAC is. Approve
+each tool call, and set `read_only = true` once the lab is done.
+
 ## Checkpoint
 
 - [ ] `oc`, `argocd-agentctl` v0.10.x, `envsubst` installed
@@ -106,3 +145,4 @@ Your own build: follow [`app/README.md`](../app/README.md) and change the image 
 - [ ] No GitOps operator on any of them
 - [ ] sno2 and sno3 reach the hub routes on 443, the hub reaches both spoke APIs on 6443
 - [ ] `quay.io/rh_ee_mmayeras/argodemo:1.0.0` pullable
+- [ ] Optional: `openshift` MCP server connected, lists the three contexts

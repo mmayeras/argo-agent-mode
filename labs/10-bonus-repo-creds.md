@@ -13,32 +13,47 @@ Yes, from argocd-agent 0.9 (this lab runs 0.10, check: `oc --context $HUB -n arg
 You create the secret **on the hub**; the principal copies it to the agents, which keep it in sync (updates and
 deletion included). You never create it on a spoke.
 
-## Is a credential tied to one project?
+## The idea: one credentials-only project, used by all the others
 
-The secret has **one** `project` field, and argocd-agent requires it. But it does two different things depending on
-who reads it:
+```
+                hub                                  spokes
+  AppProject repo-creds  (no apps, only destinations: sno2-agent, sno3-agent)
+          ^
+          | project=repo-creds
+  Secret repo-creds-github  ----- principal copies it ----->  sno2, sno3
+  (url prefix https://github.com/<you>)
 
-| Who | What `project` does |
-|---|---|
-| **argocd-agent** (principal) | **Routing only.** The secret goes to the agents that match the destinations of that one AppProject (destination-based mapping: `.spec.destinations[].name`). No `project` field = never sent. |
-| **Argo CD** (hub controller, spoke controller) | **Nothing** for repo-creds. A template is picked by the **longest URL prefix**, whatever the Application's project (`getRepositoryCredentialIndex` in `util/db/repository_secrets.go`). |
+  Any Application, any project (agent-apps, default, ...) whose repo URL
+  starts with the prefix uses it.
+```
 
-So:
+1. **Create a credentials-only AppProject**, `repo-creds`. Its destinations list every agent. It has no
+   `sourceRepos`, so no Application can be created in it: it exists only to hold credentials.
+2. **Put the credential in that project** (`project=repo-creds` in the secret). argocd-agent requires a project, and
+   uses it to decide where to send the secret: to the agents listed in the project's destinations.
+3. **Every other project uses it.** Argo CD does not check the project of a repo-creds secret. It picks the
+   template whose URL prefix matches the Application's repo URL, whatever the Application's project.
 
-- **Several projects share one credential**, as long as the secret reaches the cluster that fetches the repo. On a
-  spoke, every app (any project) whose repo URL matches the prefix uses it. On the hub, the push apps do too.
-- **What the project controls is where the secret lands.** If your projects target different agents, point the
-  secret at a project whose destinations cover all of them. This module uses a small "carrier" project,
-  `repo-creds`, with the two agents as destinations and no `sourceRepos`: it routes credentials and cannot deploy
-  anything.
-- Do not create a second repo-creds secret with the **same URL** for another project: on a cluster that gets both,
-  Argo CD logs `Found multiple credentials` and uses one of them.
+The same rule applies to new projects: create them as usual, with no credential change. To reach a new agent, add it
+to the destinations of `repo-creds`.
 
-Different from a plain **repository** secret (`secret-type: repository`): there, Argo CD does honor `project`
-(project-scoped repository, only that project's apps use it).
+Two rules:
 
-Two lab-specific requirements, from the principal code: the secret must carry the label `argocd-agent=true` (the
-principal `labelSelector` filters secrets too), and so must the AppProject it names.
+- Both the secret and the `repo-creds` AppProject need the label `argocd-agent=true`, otherwise the principal
+  ignores them.
+- Keep **one** repo-creds secret per URL prefix. Two secrets with the same URL on one cluster: Argo CD logs
+  `Found multiple credentials` and picks one.
+
+<details><summary>Why it works (code)</summary>
+
+- argocd-agent (principal): the `project` field routes the secret to the agents that match the project's
+  `.spec.destinations[].name`. No `project` field = never sent.
+- Argo CD (hub and spoke controllers): for repo-creds, the template is chosen by **longest URL prefix**
+  (`getRepositoryCredentialIndex` in `util/db/repository_secrets.go`); `project` is not checked.
+- A plain **repository** secret (`secret-type: repository`) is different: there, Argo CD does honor `project`, and
+  only that project's apps can use it.
+
+</details>
 
 ## 1. A private repository
 
@@ -81,7 +96,7 @@ oc --context $HUB -n argocd get applications.argoproj.io argodemo-private-sno2 \
 
 The error comes from the **spoke** repo-server (sno2 fetches the repo), reported to the hub by the agent.
 
-## 3. The carrier AppProject
+## 3. The credentials-only AppProject
 
 [`manifests/bonus/appproject-repo-creds.yaml`](../manifests/bonus/appproject-repo-creds.yaml): labeled, destinations
 `sno2-agent` and `sno3-agent`, `sourceRepos: []`.
@@ -131,7 +146,7 @@ done
 # sno3  repo-creds  source-uid=<uid of the hub secret>
 ```
 
-The app (project `agent-apps`) syncs with a secret scoped to project `repo-creds`: the project did not restrict it.
+The app is in project `agent-apps`, the secret in project `repo-creds`: it syncs anyway.
 
 ```bash
 oc --context $HUB -n argocd annotate applications.argoproj.io argodemo-private-sno2 argocd.argoproj.io/refresh=hard --overwrite
@@ -152,8 +167,7 @@ oc --context $HUB -n argocd get applications.argoproj.io argodemo-private-sno3 -
 # argodemo-private-sno3   Synced   Healthy   (Ctrl+C)
 ```
 
-One credential, three projects involved (`repo-creds` for routing, `agent-apps` and `default` for the apps), push
-and pull.
+One credential stored in `repo-creds`, used by apps in `agent-apps` (pull) and `default` (push).
 
 ## 7. Rotate, then revoke, from the hub
 

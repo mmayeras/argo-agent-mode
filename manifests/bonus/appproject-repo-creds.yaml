@@ -1,4 +1,4 @@
-# "Carrier" AppProject for credential templates (labs/10-bonus-repo-creds.md).
+# Credentials-only AppProject for credential templates (labs/10-bonus-repo-creds.md).
 # argocd-agent sends a repo-creds secret to the agents matching the destinations of the project named in its
 # "project" field. This project only does that routing: no sourceRepos, so no Application can use it.
 # Labeled: the principal only sees labeled AppProjects (labelSelector argocd-agent=true).
