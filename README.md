@@ -79,6 +79,7 @@ Every step is a plain `oc` or `argocd-agentctl` command, with the expected outpu
 | Move a push app to the agent with a Git change | [07 - Demo: migrate](labs/07-demo-migrate.md) | Git, sno1, sno2 |
 | Remove the lab | [08 - Clean up](labs/08-cleanup.md) | all |
 | **Bonus:** one credential template for many repos and projects | [10 - Repo-creds](labs/10-bonus-repo-creds.md) | sno1, GitHub |
+| **Bonus:** blue-green Argo Rollout on an agent app, promoted from the hub | [11 - Rollouts](labs/11-bonus-rollouts.md) | sno1, sno2 |
 | When something is stuck | [09 - Troubleshooting](labs/09-troubleshooting.md) | |
 
 ```bash
