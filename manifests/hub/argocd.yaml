@@ -3,6 +3,16 @@
 # managing the "legacy" apps via push.
 # The operator also points argocd-server / repo-server to the principal redis-proxy
 # (needed to see the resource tree of agent apps in the UI).
+---
+# Filled by OpenShift with the cluster trust bundle (key ca-bundle.crt), mounted in argocd-server below.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cluster-ca-bundle
+  namespace: argocd
+  labels:
+    config.openshift.io/inject-trusted-cabundle: "true"
+---
 apiVersion: argoproj.io/v1beta1
 kind: ArgoCD
 metadata:
@@ -12,6 +22,31 @@ spec:
   server:
     route:
       enabled: true
+    # argocd-server checks login tokens against the Dex issuer, its own Route URL. Trust the cluster CA bundle
+    # (system CAs + proxy/cluster trustedCA), in case the *.apps certificate comes from a private CA.
+    env:
+      - name: SSL_CERT_FILE
+        value: /etc/cluster-ca/ca-bundle.crt
+    volumes:
+      - name: cluster-ca
+        configMap:
+          name: cluster-ca-bundle
+    volumeMounts:
+      - name: cluster-ca
+        mountPath: /etc/cluster-ca
+        readOnly: true
+  # UI login with OpenShift OAuth (Dex). Argo CD sees the user's OpenShift groups (real Group objects,
+  # not the system:* virtual groups): members of group "cluster-admins" are Argo CD admins (labs/02-hub.md).
+  sso:
+    provider: dex
+    dex:
+      openShiftOAuth: true
+  rbac:
+    defaultPolicy: ""
+    policy: |
+      g, system:cluster-admins, role:admin
+      g, cluster-admins, role:admin
+    scopes: "[groups]"
   argoCDAgent:
     principal:
       enabled: true

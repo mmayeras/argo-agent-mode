@@ -120,6 +120,29 @@ oc --context $SPOKE -n <namespace> delete replicaset,pod --all
 - Token secret deleted in `kube-system`, or certificate error: recreate `cluster-<spoke>-direct`
   ([module 04](04-spoke-push.md)), with `"insecure": true` if the API has a custom certificate.
 
+## UI: back to the login page after a successful OpenShift login
+
+argocd-server checks the session token against the Dex issuer, its own Route URL. If it does not trust the
+`*.apps` certificate, every check fails and the UI sends you back to login:
+
+```bash
+oc --context $HUB -n argocd logs deploy/argocd-server | grep 'Failed to verify session token' | tail -1
+# ... failed to query provider "https://argocd-server-argocd.apps.../api/dex": ... x509: certificate signed by unknown authority
+```
+
+The hub CR mounts the cluster trust bundle (ConfigMap `cluster-ca-bundle`, filled by OpenShift) and sets
+`SSL_CERT_FILE` on argocd-server. The private CA of the `*.apps` certificate must be in that bundle, that is in
+`proxy/cluster` `spec.trustedCA`:
+
+```bash
+oc --context $HUB get proxy cluster -o jsonpath='{.spec.trustedCA.name}{"\n"}'
+oc --context $HUB -n argocd get cm cluster-ca-bundle -o jsonpath='{.data.ca-bundle\.crt}' | grep -c BEGIN
+# > 0
+oc --context $HUB -n argocd exec deploy/argocd-server -- curl -s -o /dev/null -w '%{http_code}\n' \
+  --cacert /etc/cluster-ca/ca-bundle.crt "https://$(oc --context $HUB -n argocd get route argocd-server -o jsonpath='{.spec.host}')/api/dex/.well-known/openid-configuration"
+# 200
+```
+
 ## Hub controller logs show `argodemo-agent-*`
 
 `skip-reconcile` missing on `cluster-<spoke>-agent`, or Argo CD < 3.4:

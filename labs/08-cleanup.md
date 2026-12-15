@@ -23,6 +23,9 @@ oc --context $HUB delete namespace argocd
 # PKI, cluster secrets and the agent registrations go with the namespace
 ```
 
+If you created the `cluster-admins` group in [module 02](02-hub.md) step 9 only for this lab:
+`oc --context $HUB delete group cluster-admins`.
+
 ## 2. Spokes
 
 ```bash

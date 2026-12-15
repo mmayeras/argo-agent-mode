@@ -34,6 +34,9 @@ Read [`manifests/hub/argocd.yaml`](../manifests/hub/argocd.yaml) first. The fiel
 | `principal.server.route.enabled` | `true` | passthrough Route, reached by the agents on 443 |
 | `principal.tls/jwt.insecureGenerate` | `false` | use the certificates issued below (doc: avoids handshake failures) |
 | `principal.labelSelector` | `argocd-agent=true` | **safeguard 2**: the principal ignores unlabeled apps |
+| `sso.dex.openShiftOAuth` | `true` | UI login with your OpenShift account (Dex), see step 9 |
+| `rbac.policy` | group `cluster-admins` -> `role:admin` | OpenShift group members are Argo CD admins; `defaultPolicy: ""`: anyone else gets no access |
+| `server.env` `SSL_CERT_FILE` + ConfigMap `cluster-ca-bundle` | cluster trust bundle | argocd-server trusts a private `*.apps` CA when it checks login tokens (else: login loop, [module 09](09-troubleshooting.md)) |
 
 `labelSelector` is a field of the GitOps 1.22 CR, not shown in the installation doc.
 
@@ -42,6 +45,7 @@ oc --context $HUB apply -f manifests/hub/argocd.yaml
 oc --context $HUB -n argocd get pods
 # argocd-agent-principal-*           0/1 Running     <- not Ready: no certificates yet (expected)
 # argocd-application-controller-0    1/1 Running
+# argocd-dex-server-*                1/1 Running     <- OpenShift login (step 9)
 # argocd-redis-*                     1/1 Running
 # argocd-repo-server-*               1/1 Running
 # argocd-server-*                    1/1 Running
@@ -141,13 +145,36 @@ oc --context $HUB -n argocd get deploy argocd-server -o jsonpath='{.spec.templat
 # "argocd-agent-principal-redisproxy.argocd.svc.cluster.local:6379"
 ```
 
-## 9. UI
+## 9. UI: log in with OpenShift
+
+The CR enables Dex with the OpenShift connector: the UI shows **LOG IN VIA OPENSHIFT** and sends you to the
+hub OAuth server.
+
+Argo CD RBAC reads your **OpenShift groups**. These are real `Group` objects, not the `system:cluster-admins`
+virtual group: a user who is cluster-admin through a ClusterRoleBinding but in no group gets no access. Put your
+user in the `cluster-admins` group the CR maps to `role:admin`:
 
 ```bash
-oc --context $HUB -n argocd get route argocd-server -o jsonpath='https://{.spec.host}{"\n"}'
-oc --context $HUB -n argocd get secret argocd-cluster -o jsonpath='{.data.admin\.password}' | base64 -d; echo
-# login: admin / <password>
+oc --context $HUB get group cluster-admins 2>/dev/null \
+  || oc --context $HUB adm groups new cluster-admins
+oc --context $HUB adm groups add-users cluster-admins $(oc --context $HUB whoami)
+oc --context $HUB get group cluster-admins
+# cluster-admins   <your user>
 ```
+
+```bash
+oc --context $HUB -n argocd get pods -l app.kubernetes.io/name=argocd-dex-server
+# argocd-dex-server-*   1/1 Running
+oc --context $HUB -n argocd get route argocd-server -o jsonpath='https://{.spec.host}{"\n"}'
+```
+
+Open the URL, click **LOG IN VIA OPENSHIFT**, log in with your OpenShift user, allow the requested permissions.
+User Info (left menu) shows your groups, including `cluster-admins`. Groups are read at login: after a change to
+the group, log out and in again.
+
+The local `admin` account still works as a fallback
+(`oc --context $HUB -n argocd get secret argocd-cluster -o jsonpath='{.data.admin\.password}' | base64 -d`).
+To allow OpenShift login only, add `disableAdmin: true` to the CR `spec`.
 
 ## Checkpoint
 
@@ -155,4 +182,4 @@ oc --context $HUB -n argocd get secret argocd-cluster -o jsonpath='{.data.admin\
 - [ ] 4 `argocd-agent-*` secrets in `argocd`
 - [ ] Principal pod `1/1 Running`, no errors in its log
 - [ ] `PRINCIPAL_HOST` saved in `env.sh`
-- [ ] UI login works
+- [ ] UI login via OpenShift works, User Info shows group `cluster-admins`
