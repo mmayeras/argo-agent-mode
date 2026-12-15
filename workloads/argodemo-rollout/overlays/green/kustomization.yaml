@@ -1,0 +1,10 @@
+# green: COLOR=seagreen. Point the Application at another overlay to start a new blue-green version.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+configMapGenerator:
+  - name: argodemo
+    behavior: merge
+    literals:
+      - COLOR=seagreen

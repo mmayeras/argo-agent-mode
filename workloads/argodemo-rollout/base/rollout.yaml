@@ -1,0 +1,70 @@
+# Same pod as workloads/argodemo, as a blue-green Rollout instead of a Deployment.
+# A new version starts behind the preview Service/Route and waits for a manual promote.
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata:
+  name: argodemo
+  labels:
+    app: argodemo
+spec:
+  replicas: 1
+  revisionHistoryLimit: 2
+  selector:
+    matchLabels:
+      app: argodemo
+  strategy:
+    blueGreen:
+      activeService: argodemo            # Route argodemo: what users see
+      previewService: argodemo-preview   # Route argodemo-preview: the new version, before promote
+      autoPromotionEnabled: false        # wait for a promote (labs/11-bonus-rollouts.md)
+      scaleDownDelaySeconds: 30          # old pods kept 30s after promote
+  template:
+    metadata:
+      labels:
+        app: argodemo
+    spec:
+      containers:
+        - name: argodemo
+          image: argodemo        # set by kustomize "images"
+          envFrom:
+            - configMapRef:
+                name: argodemo   # COLOR, MESSAGE (configMapGenerator, hashed name: see kustomizeconfig.yaml)
+          env:
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            capabilities:
+              drop:
+                - ALL
+            seccompProfile:
+              type: RuntimeDefault

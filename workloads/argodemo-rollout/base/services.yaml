@@ -1,0 +1,31 @@
+# Two Services with the same selector. The Rollouts controller adds rollouts-pod-template-hash to each one:
+# argodemo -> the active (promoted) pods, argodemo-preview -> the new pods.
+apiVersion: v1
+kind: Service
+metadata:
+  name: argodemo
+  labels:
+    app: argodemo
+spec:
+  selector:
+    app: argodemo
+  ports:
+    - name: http
+      port: 8080
+      protocol: TCP
+      targetPort: http
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: argodemo-preview
+  labels:
+    app: argodemo
+spec:
+  selector:
+    app: argodemo
+  ports:
+    - name: http
+      port: 8080
+      protocol: TCP
+      targetPort: http

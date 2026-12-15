@@ -1,0 +1,11 @@
+# kustomize does not know the Rollout kind: without this, the Rollout would keep the ConfigMap name "argodemo"
+# instead of the generated "argodemo-<hash>", and a color change would not start a new version.
+nameReference:
+  - kind: ConfigMap
+    version: v1
+    fieldSpecs:
+      - kind: Rollout
+        path: spec/template/spec/containers/envFrom/configMapRef/name
+images:
+  - kind: Rollout
+    path: spec/template/spec/containers/image

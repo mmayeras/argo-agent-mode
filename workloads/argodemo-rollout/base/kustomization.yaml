@@ -1,0 +1,19 @@
+# argodemo as a blue-green Argo Rollout (labs/11-bonus-rollouts.md). No namespace: the Application sets it.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - rolloutmanager.yaml
+  - rollout.yaml
+  - services.yaml
+  - routes.yaml
+configurations:
+  - kustomizeconfig.yaml
+configMapGenerator:
+  - name: argodemo
+    literals:
+      - COLOR=steelblue
+      - MESSAGE=Hello from Argo Rollouts
+images:
+  - name: argodemo
+    newName: quay.io/rh_ee_mmayeras/argodemo
+    newTag: 1.0.0

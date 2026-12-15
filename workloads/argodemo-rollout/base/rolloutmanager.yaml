@@ -1,0 +1,10 @@
+# Argo Rollouts controller for this namespace only (namespaceScoped), managed by the OpenShift GitOps operator.
+# Deployed by the app itself, before the Rollout (sync wave -1): nothing to install cluster-wide.
+apiVersion: argoproj.io/v1alpha1
+kind: RolloutManager
+metadata:
+  name: argo-rollouts
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  namespaceScoped: true
